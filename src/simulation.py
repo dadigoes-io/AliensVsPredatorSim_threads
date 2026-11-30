@@ -10,9 +10,9 @@ import os
 
 class Simulation:
 
-    def __init__(self, enviroment: Environment, config):
-        self.enviroment = enviroment
-        self.queue = queue.Queue()
+    def __init__(self, environment: Environment, config):
+        self.environment = environment
+        self.query_queue = queue.Queue()
         self.threads = []
         
         self.aliens = {}    # individual.id, individual
@@ -26,7 +26,7 @@ class Simulation:
         self.queen_id = None
         self.init_num_predators = config["init_num_predators"]
         self.alien_predator_ratio = config["alien_predator_ratio"]
-        self.alien_eggs = 0
+        self.pending_eggs = 0
         self.hatching_egg_time = config["hatching_egg_time"]
         self.game_over = False
 
@@ -34,12 +34,12 @@ class Simulation:
         self.predator_sleep_time = config["predator_sleep_time"]
         self.human_sleep_time = config["human_sleep_time"]
 
-        self.predator_gen_buffer = deque()
+        self.predator_respawn_buffer = deque()
         self.event_buffer = deque(maxlen=15)
-        self.timer = time.monotonic()
+        self.last_print_timer = time.monotonic()
 
     def get_environment(self):
-        return self.enviroment
+        return self.environment
 
     def get_game_over(self):
         return self.game_over
@@ -57,8 +57,8 @@ class Simulation:
         return self.hatching_egg_time
 
 
-    def add_query(self, query, queri_info):
-        self.queue.put((query, queri_info))
+    def add_query(self, query_type, query_data):
+        self.query_queue.put((query_type, query_data))
 
     def init(self):
 
@@ -69,7 +69,7 @@ class Simulation:
 
         # Generate AlienSoldiers
         for _ in range((self.init_num_predators * self.alien_predator_ratio) - 1):
-            if self.gen_alien(None) is None:
+            if self.gen_alien_soldier(None) is None:
                 return False
 
         # Generate Predators
@@ -98,7 +98,7 @@ class Simulation:
         while not self.game_over:
 
             # Check queries from queue
-            self.queue_queries()
+            self.process_queries()
 
             if (not self.aliens or not self.predators):
                 self.game_over = True
@@ -109,13 +109,13 @@ class Simulation:
                 self._respawn_predators()
 
                 # Hatch alien eggs
-                if self.alien_eggs > 0:
+                if self.pending_eggs > 0:
                     self._hatch_alien_egg()
 
             # Prints
             self._print_simulation(force=False)
 
-            self._update_alive_threads_list()
+            self._update_threads_list()
 
             # Avoid busy waiting
             time.sleep(0.01)
@@ -129,13 +129,13 @@ class Simulation:
         elif not self.predators:
             print("Predators eliminados\n Aliens ganan")
 
-        self._update_alive_threads_list()
+        self._update_threads_list()
         for thread in self.threads:
             thread.join()
   
     def gen_alien_queen(self):
         
-        pos = self.enviroment.get_random_empty_pos()
+        pos = self.environment.reserve_random_empty_pos()
 
         if pos is None:
             return None
@@ -144,37 +144,37 @@ class Simulation:
             self.queen_id = f"AQ{self.next_alien:01d}"
             self.aliens[self.queen_id] = AlienQueen(self.queen_id, pos, self)
 
-            if self.enviroment.add_individual(self.aliens[self.queen_id], locked=True):
+            if self.environment.add_individual(self.aliens[self.queen_id], locked=True):
                 self.next_alien += 1
             else:
                 self.aliens.pop(self.queen_id)
                 self.queen_id = None
                 
         finally:
-            self.enviroment.get_mutex_matrix()[pos[0]][pos[1]].release()
+            self.environment.get_mutex_matrix()[pos[0]][pos[1]].release()
         
-    def gen_alien(self, pos):
-        # pos can have a value generated from _gen_alien_egg()
+    def gen_alien_soldier(self, pos):
+        # pos can have a value generated from gen_alien_from_egg()
         if pos is None:
-            pos = self.enviroment.get_random_empty_pos()
+            pos = self.environment.reserve_random_empty_pos()
             if pos is None:
                 return None
         
         try:
             id = f"A{self.next_alien:02d}"
             self.aliens[id] = AlienSoldier(id, pos, self)
-            if self.enviroment.add_individual(self.aliens[id], locked=True):
+            if self.environment.add_individual(self.aliens[id], locked=True):
                 self.next_alien += 1
                 return id
             else:
                 self.aliens.pop(id)
                 return None
         finally:
-            self.enviroment.get_mutex_matrix()[pos[0]][pos[1]].release()
+            self.environment.get_mutex_matrix()[pos[0]][pos[1]].release()
 
     def gen_predator(self):
     
-        pos = self.enviroment.get_random_empty_pos()
+        pos = self.environment.reserve_random_empty_pos()
         
         if pos is None:
             return None
@@ -182,18 +182,18 @@ class Simulation:
             id = f"P{self.next_predator:02d}"
             self.predators[id] = Predator(id, pos, self)
 
-            if self.enviroment.add_individual(self.predators[id], locked=True):
+            if self.environment.add_individual(self.predators[id], locked=True):
                 self.next_predator += 1
                 return id
             else:
                 self.predators.pop(id)
                 return None
         finally:
-            self.enviroment.get_mutex_matrix()[pos[0]][pos[1]].release()
+            self.environment.get_mutex_matrix()[pos[0]][pos[1]].release()
 
     def gen_human(self):
 
-        pos = self.enviroment.get_random_empty_pos()
+        pos = self.environment.reserve_random_empty_pos()
         
         if pos is None:
             return None
@@ -201,29 +201,29 @@ class Simulation:
             id = f"H{self.next_human:02d}"
             self.humans[id] = Human(id, pos, self)
 
-            if self.enviroment.add_individual(self.humans[id], locked=True):
+            if self.environment.add_individual(self.humans[id], locked=True):
                 self.next_human += 1
                 return id
             else:
                 self.humans.pop(id)
                 return None
         finally:
-            self.enviroment.get_mutex_matrix()[pos[0]][pos[1]].release()
+            self.environment.get_mutex_matrix()[pos[0]][pos[1]].release()
 
-    def gen_alien_egg(self, pos):
+    def gen_alien_from_egg(self, pos):
 
-        new_pos = self.enviroment.get_random_ady_pos(pos)
+        new_pos = self.environment.reserve_random_adjacent_pos(pos)
 
         if new_pos is None:
             return None
         
-        return self.gen_alien(new_pos)
+        return self.gen_alien_soldier(new_pos)
           
-    def queue_queries(self):
+    def process_queries(self):
 
-        while not self.queue.empty():
+        while not self.query_queue.empty():
 
-            query_type, data = self.queue.get()
+            query_type, data = self.query_queue.get()
 
             match query_type:
                 case QueryType.ATTACK:
@@ -250,7 +250,7 @@ class Simulation:
                         
                     match target_type:
                         case IndividualType.ALIEN_QUEEN:
-                            self.alien_eggs = 0
+                            self.pending_eggs = 0
                             self.aliens.pop(target_id)
 
 
@@ -260,7 +260,7 @@ class Simulation:
                         case IndividualType.PREDATOR:
                             self.predators.pop(target_id)
                             # Add predator generation timer
-                            self.predator_gen_buffer.append(time.monotonic())
+                            self.predator_respawn_buffer.append(time.monotonic())
 
                         case IndividualType.HUMAN:
                             self.humans.pop(target_id)
@@ -282,15 +282,15 @@ class Simulation:
                     queen = self.aliens.get(self.queen_id)
 
                     if queen and queen.is_individual_alive():
-                        self.alien_eggs += 1
+                        self.pending_eggs += 1
 
     def _respawn_predators(self):
 
-        if self.predator_gen_buffer and self.predators:
+        if self.predator_respawn_buffer and self.predators:
 
-            predator_timer = self.predator_gen_buffer[0] 
+            predator_death_timer = self.predator_respawn_buffer[0] 
 
-            while (self.predator_gen_buffer and (time.monotonic() - predator_timer > 5)):
+            while (self.predator_respawn_buffer and (time.monotonic() - predator_death_timer > 5)):
 
                 # Generate new predator
                 predator_id = self.gen_predator()
@@ -308,11 +308,11 @@ class Simulation:
                     self.event_buffer.append("ERROR: No space for generating predator")
 
                 # Remove predator timer
-                self.predator_gen_buffer.popleft()
+                self.predator_respawn_buffer.popleft()
 
                 # Get another predator timer
-                if self.predator_gen_buffer:
-                    predator_timer = self.predator_gen_buffer[0]
+                if self.predator_respawn_buffer:
+                    predator_death_timer = self.predator_respawn_buffer[0]
 
     def _hatch_alien_egg(self):
         alien_queen = self.aliens.get(self.queen_id)
@@ -320,7 +320,7 @@ class Simulation:
             pos = alien_queen.get_pos()
 
             # Locking queen position to avoid her to move while hatching eggs
-            lock = self.enviroment.get_mutex_matrix()[pos[0]][pos[1]]
+            lock = self.environment.get_mutex_matrix()[pos[0]][pos[1]]
             lock_acquired = lock.acquire(blocking=False)
 
             try:
@@ -328,14 +328,14 @@ class Simulation:
                 if lock_acquired:
 
                     # Checking queen didnt move while locking her position, and also didnt die
-                    if self.enviroment.get_matrix()[pos[0]][pos[1]] is alien_queen and alien_queen.is_individual_alive():
+                    if self.environment.get_matrix()[pos[0]][pos[1]] is alien_queen and alien_queen.is_individual_alive():
 
                         # Attempting to generate new alien
-                        alien_id = self.gen_alien_egg(self.aliens.get(self.queen_id).get_pos())
+                        alien_id = self.gen_alien_from_egg(pos)
 
                         if alien_id is not None:
 
-                            self.alien_eggs -= 1
+                            self.pending_eggs -= 1
                             self.event_buffer.append(f"Ha eclosionado alien {alien_id}")
 
                             # Start new thread
@@ -346,30 +346,28 @@ class Simulation:
                 if lock_acquired:
                     lock.release()
 
-    def _update_alive_threads_list(self):
+    def _update_threads_list(self):
 
         alive_threads = []
 
         for thread in self.threads:
             if thread.is_alive():
                 alive_threads.append(thread)
-            else:
-                thread.join()
 
         self.threads = alive_threads
 
     def _print_simulation(self, force):
-        if force or (time.monotonic() - self.timer >= 1):
+        if force or (time.monotonic() - self.last_print_timer >= 1):
             
             # Print matrix
             os.system("clear")
-            self.enviroment.print_matrix()
+            self.environment.print_matrix()
 
             # Print buffer
             for event in self.event_buffer:
                 print(event)
 
-            self.timer = time.monotonic()
+            self.last_print_timer = time.monotonic()
 
 def update_config():
     config = {}

@@ -14,11 +14,11 @@ class Alien (Individual, ABC):
     def get_splatter_damage(self):
         return 1
 
-    def _select_target(self, ady_indivs):
+    def _select_target(self, adjacent_indivs):
         predators = []
         humans = []
 
-        for indiv in ady_indivs:
+        for indiv in adjacent_indivs:
             if indiv.get_individual_type() == IndividualType.PREDATOR:
                 predators.append(indiv)
 
@@ -41,12 +41,12 @@ class AlienQueen (Alien):
         self.resistance = 100
         self.strength = 15
         self.individual_type = IndividualType.ALIEN_QUEEN
-        self.egg_timer = time.monotonic()
+        self.last_egg_time = time.monotonic()
 
     def _incubate_eggs(self):
-        if (time.monotonic() - self.egg_timer) >= self.simulation.get_hatching_egg_time():
+        if (time.monotonic() - self.last_egg_time) >= self.simulation.get_hatching_egg_time():
             self.simulation.add_query(QueryType.HATCH_EGG, None)
-            self.egg_timer = time.monotonic()
+            self.last_egg_time = time.monotonic()
 
 
 class AlienSoldier (Alien):

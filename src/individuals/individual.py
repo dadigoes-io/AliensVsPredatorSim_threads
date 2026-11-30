@@ -12,8 +12,6 @@ class Individual (threading.Thread, ABC):
         self.pos = pos
         self.simulation = simulation
         self.alive = True
-        # Counter used only for stress tests
-        self.activity_cycles = 0
 
     def get_id(self):
         return self.id;
@@ -59,7 +57,7 @@ class Individual (threading.Thread, ABC):
             return False
 
         # Select target
-        target = environment.get_individual_target(self)
+        target = environment.reserve_attack_target(self)
 
         if not target:
             return False
@@ -124,13 +122,13 @@ class Individual (threading.Thread, ABC):
         if self.simulation.get_game_over():
             return False
         
-        self.simulation.get_environment().move_individual_random(self)
+        self.simulation.get_environment().move_individual_randomly(self)
 
     def get_splatter_damage(self):
         return 0
     
     @abstractmethod
-    def _select_target(self, ady_indivs):
+    def _select_target(self, adjacent_indivs):
         pass
 
     def _incubate_eggs(self):

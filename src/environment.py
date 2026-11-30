@@ -18,31 +18,31 @@ class Environment():
     def get_mutex_matrix(self):
         return self.mutex_matrix
 
-    def is_taken(self, pos):
+    def is_occupied(self, pos):
         return self.matrix[pos[0]][pos[1]] is not None
 
     def is_locked(self, pos):
         return self.mutex_matrix[pos[0]][pos[1]].locked()
 
-    def get_random_empty_pos(self):
+    def reserve_random_empty_pos(self):
 
-        shuffle_matrix_pos = [
+        shuffled_positions = [
             (i,j)
             for i in range(self.size)
             for j in range(self.size)
         ]
-        random.shuffle(shuffle_matrix_pos)
+        random.shuffle(shuffled_positions)
         
-        for pos in shuffle_matrix_pos:
+        for pos in shuffled_positions:
             if self.mutex_matrix[pos[0]][pos[1]].acquire(blocking=False):
-                if not self.is_taken(pos):
+                if not self.is_occupied(pos):
                     return pos
                 else:
                     self.mutex_matrix[pos[0]][pos[1]].release()
 
         return None
 
-    def get_random_ady_pos(self, gen_pos):
+    def reserve_random_adjacent_pos(self, gen_pos):
         # For alien eggs
 
         new_pos_list = []
@@ -51,7 +51,7 @@ class Environment():
         
         try:
             # Get adyacents pos
-            new_pos_list = self._get_adyacents_positions(gen_pos)
+            new_pos_list = self._get_adjacent_positions(gen_pos)
             
             # Acquire all adyacents locks
             for pos in new_pos_list:
@@ -64,7 +64,7 @@ class Environment():
                 return None
 
             new_pos = random.choice(acquired_pos)
-            while(self.is_taken(new_pos)):
+            while(self.is_occupied(new_pos)):
                 acquired_pos.remove(new_pos)
                 if len(acquired_pos) == 0:
                     return None
@@ -80,12 +80,12 @@ class Environment():
             for lock in acquired_locks:
                 lock.release()
 
-    def add_individual(self, ind, locked):
+    def add_individual(self, indiv, locked):
         # If pos is prev locked (from hatching egg)
         if locked:
-            return self._add_individual_locked(ind)
+            return self._add_individual_locked(indiv)
         
-        pos = ind.get_pos()
+        pos = indiv.get_pos()
         lock = self.mutex_matrix[pos[0]][pos[1]]
 
         # Acquire block
@@ -93,25 +93,25 @@ class Environment():
             return False
         
         try:    
-            if self.is_taken(pos):
+            if self.is_occupied(pos):
                 return False
             
-            self.matrix[pos[0]][pos[1]] = ind
+            self.matrix[pos[0]][pos[1]] = indiv
             return True
         finally:
             # Release block
             lock.release()
 
-    def _add_individual_locked(self, ind):
-            pos = ind.get_pos()
+    def _add_individual_locked(self, indiv):
+            pos = indiv.get_pos()
  
-            if self.is_taken(pos):
+            if self.is_occupied(pos):
                 return False
 
             if not self.mutex_matrix[pos[0]][pos[1]].locked():
                 return False
                 
-            self.matrix[pos[0]][pos[1]] = ind
+            self.matrix[pos[0]][pos[1]] = indiv
             return True 
 
     def remove_individual_locked(self, indiv):
@@ -127,12 +127,12 @@ class Environment():
 
         self.matrix[pos[0]][pos[1]] = None
 
-    def get_individual_target(self, indiv : Individual):
+    def reserve_attack_target(self, indiv : Individual):
         indiv_pos = indiv.get_pos()
-        targets_pos = self._get_adyacents_positions(indiv_pos)
-        adquired_pos = []
+        targets_pos = self._get_adjacent_positions(indiv_pos)
+        acquired_pos = []
         acquired_locks = []
-        ady_indivs = []
+        adjacent_indivs = []
         indiv_locked = False
         target_found = False
 
@@ -156,16 +156,16 @@ class Environment():
                 lock = self.mutex_matrix[pos[0]][pos[1]]
                 if lock.acquire(blocking = False):
                     acquired_locks.append(lock)
-                    adquired_pos.append(pos)
+                    acquired_pos.append(pos)
 
             # Get adyacent targets
-            for pos in adquired_pos:
+            for pos in acquired_pos:
                 aux_target = self.matrix[pos[0]][pos[1]]
                 if aux_target:
-                    ady_indivs.append(aux_target)
+                    adjacent_indivs.append(aux_target)
 
             # Select target
-            target = indiv._select_target(ady_indivs)
+            target = indiv._select_target(adjacent_indivs)
 
             if not target or not target.is_individual_alive():
                 return False
@@ -184,7 +184,7 @@ class Environment():
             if not target_found and indiv_locked:
                 indiv_lock.release()
 
-    def move_individual_random(self, indiv: Individual):
+    def move_individual_randomly(self, indiv: Individual):
 
         next_pos_list = []
         acquired_pos = []
@@ -194,7 +194,7 @@ class Environment():
         
         try:
             # Get adyacents pos
-            next_pos_list = self._get_adyacents_positions(old_pos)
+            next_pos_list = self._get_adjacent_positions(old_pos)
 
             lock = self.mutex_matrix[old_pos[0]][old_pos[1]]
 
@@ -222,7 +222,7 @@ class Environment():
                 raise ValueError(f"Updated checking individual {indiv.get_id()} error")
 
             new_pos = random.choice(acquired_pos)
-            while(self.is_taken(new_pos)):
+            while(self.is_occupied(new_pos)):
                 acquired_pos.remove(new_pos)
                 if len(acquired_pos) == 0:
                     return False
@@ -278,8 +278,8 @@ class Environment():
         indiv.update_pos(new_pos)
         return True
  
-    def unlock_positions(self, list_pos):
-        for pos in list_pos:
+    def unlock_positions(self, positions):
+        for pos in positions:
             self.mutex_matrix[pos[0]][pos[1]].release()
 
     def print_matrix(self):
@@ -303,6 +303,9 @@ class Environment():
                 else:
                     indiv = box.get_id()[0]
 
+                    if isinstance(box, AlienQueen):
+                        indiv = "Q"
+
                     match indiv:
                         case "Q":
                             str_out += f"{DARK_GREEN}{indiv}{RESET} "
@@ -315,12 +318,12 @@ class Environment():
 
             print(str_out)
           
-    def _get_adyacents_positions(self, pos):
-        ady_pos = []
+    def _get_adjacent_positions(self, pos):
+        adjacent_pos = []
         for aux_row in range(-1,2):
                         for aux_col in range(-1,2):
                             if not (aux_row == 0 and aux_col == 0):
                                 aux_pos = (pos[0] + aux_row, pos[1] + aux_col)
                                 if (aux_pos[0] in range(0, self.get_size())) and (aux_pos[1] in range(0, self.get_size())):
-                                    ady_pos.append(aux_pos)
-        return ady_pos
+                                    adjacent_pos.append(aux_pos)
+        return adjacent_pos

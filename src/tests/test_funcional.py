@@ -11,7 +11,7 @@ class TestSimulation(unittest.TestCase):
 
     def setUp(self):
     
-        self.enviroment = Environment(5)
+        self.environment = Environment(5)
 
         config = {
             "init_num_predators": 1,
@@ -22,7 +22,7 @@ class TestSimulation(unittest.TestCase):
             "human_sleep_time": 3
         }
 
-        self.simulation = Simulation(self.enviroment, config)
+        self.simulation = Simulation(self.environment, config)
 
     def test_predator_attacks_alien_queen_over_alien_soldier(self):
 
@@ -37,10 +37,10 @@ class TestSimulation(unittest.TestCase):
         self.simulation.predators["P00"] = predator
         self.simulation.aliens["AQ00"] = alien_queen
 
-        # Check add individuals to enviroment
-        self.assertTrue(self.enviroment.add_individual(alien_soldier, locked=False))
-        self.assertTrue(self.enviroment.add_individual(predator, locked=False))
-        self.assertTrue(self.enviroment.add_individual(alien_queen, locked=False))
+        # Check add individuals to environment
+        self.assertTrue(self.environment.add_individual(alien_soldier, locked=False))
+        self.assertTrue(self.environment.add_individual(predator, locked=False))
+        self.assertTrue(self.environment.add_individual(alien_queen, locked=False))
 
         # Attack
         result = predator._attack()
@@ -57,7 +57,7 @@ class TestSimulation(unittest.TestCase):
         self.assertTrue(alien_queen.is_individual_alive())
 
         # Check query
-        query_type, data = self.simulation.queue.get()
+        query_type, data = self.simulation.query_queue.get()
 
         self.assertEqual(query_type, QueryType.ATTACK)
         self.assertEqual(data, ("P00", "AQ00", (1,2)))
@@ -70,8 +70,8 @@ class TestSimulation(unittest.TestCase):
         # Add individual to simulation
         self.simulation.predators["P00"] = predator
 
-        # Check ad individual to enviroment
-        self.assertTrue(self.enviroment.add_individual(predator, locked=False))
+        # Check ad individual to environment
+        self.assertTrue(self.environment.add_individual(predator, locked=False))
     
         # Move
         old_pos = predator.get_pos()
@@ -84,8 +84,8 @@ class TestSimulation(unittest.TestCase):
         self.assertLessEqual(abs(new_pos[0] - old_pos[0]), 1)
         self.assertLessEqual(abs(new_pos[1] - old_pos[1]), 1)
 
-        self.assertIsNone(self.enviroment.get_matrix()[old_pos[0]][old_pos[1]])
-        self.assertIs(self.enviroment.get_matrix()[new_pos[0]][new_pos[1]], predator)
+        self.assertIsNone(self.environment.get_matrix()[old_pos[0]][old_pos[1]])
+        self.assertIs(self.environment.get_matrix()[new_pos[0]][new_pos[1]], predator)
        
     def test_predator_kills_alien_soldier(self):
 
@@ -98,8 +98,8 @@ class TestSimulation(unittest.TestCase):
         self.simulation.aliens["A00"] = alien_soldier
 
         # Add individuals to environment
-        self.assertTrue(self.enviroment.add_individual(predator, locked=False))
-        self.assertTrue(self.enviroment.add_individual(alien_soldier, locked=False))
+        self.assertTrue(self.environment.add_individual(predator, locked=False))
+        self.assertTrue(self.environment.add_individual(alien_soldier, locked=False))
 
         # Attack
         result = predator._attack()
@@ -111,22 +111,22 @@ class TestSimulation(unittest.TestCase):
 
         # Check predator movement
         self.assertEqual(predator.get_pos(), (2, 3))
-        self.assertIsNone(self.enviroment.get_matrix()[2][2])
-        self.assertIs(self.enviroment.get_matrix()[2][3], predator)
+        self.assertIsNone(self.environment.get_matrix()[2][2])
+        self.assertIs(self.environment.get_matrix()[2][3], predator)
 
         # Check death query
-        query_type, data = self.simulation.queue.get()
+        query_type, data = self.simulation.query_queue.get()
 
         self.assertEqual(query_type, QueryType.DEATH)
         self.assertEqual(data, ("P00", "A00", (2, 3), IndividualType.ALIEN_SOLDIER, False))
 
         # Process death query
         self.simulation.add_query(query_type, data)
-        self.simulation.queue_queries()
+        self.simulation.process_queries()
 
         self.assertNotIn("A00", self.simulation.aliens)
 
-    def test_alien_queen_death_clears_pending_eggs(self):
+    def test_alien_queen_death_remove_pending_eggs(self):
 
         # Individual
         queen = AlienQueen("AQ00", (2, 2), self.simulation)
@@ -134,21 +134,21 @@ class TestSimulation(unittest.TestCase):
         # Add individual to simulation
         self.simulation.aliens["AQ00"] = queen
         self.simulation.queen_id = "AQ00"
-        self.simulation.alien_eggs = 3
+        self.simulation.pending_eggs = 3
 
         # Add individual to environment
-        self.assertTrue(self.enviroment.add_individual(queen, locked=False))
+        self.assertTrue(self.environment.add_individual(queen, locked=False))
 
         # Kill queen
         queen._receive_damage(queen.get_resistance())
 
         queen_pos = queen.get_pos()
-        lock = self.enviroment.get_mutex_matrix()[queen_pos[0]][queen_pos[1]]
+        lock = self.environment.get_mutex_matrix()[queen_pos[0]][queen_pos[1]]
 
         self.assertTrue(lock.acquire(blocking=False))
 
         try:
-            self.enviroment.remove_individual_locked(queen)
+            self.environment.remove_individual_locked(queen)
         finally:
             lock.release()
 
@@ -159,11 +159,11 @@ class TestSimulation(unittest.TestCase):
         )
 
         # Process death query
-        self.simulation.queue_queries()
+        self.simulation.process_queries()
 
         # Check results
         self.assertNotIn("AQ00", self.simulation.aliens)
-        self.assertEqual(self.simulation.alien_eggs, 0)
+        self.assertEqual(self.simulation.pending_eggs, 0)
 
     def test_human_respawns_immediately_after_death(self):
 
@@ -179,8 +179,8 @@ class TestSimulation(unittest.TestCase):
         self.simulation.next_human = 1
 
         # Add individuals to environment
-        self.assertTrue(self.enviroment.add_individual(predator, locked=False))
-        self.assertTrue(self.enviroment.add_individual(human, locked=False))
+        self.assertTrue(self.environment.add_individual(predator, locked=False))
+        self.assertTrue(self.environment.add_individual(human, locked=False))
 
         # Attack
         result = predator._attack()
@@ -192,7 +192,7 @@ class TestSimulation(unittest.TestCase):
         self.simulation.game_over = True
 
         # Process death query
-        self.simulation.queue_queries()
+        self.simulation.process_queries()
 
         # Check human regeneration
         self.assertNotIn("H00", self.simulation.humans)
@@ -210,7 +210,7 @@ class TestSimulation(unittest.TestCase):
         new_pos = new_human.get_pos()
 
         self.assertIs(
-            self.enviroment.get_matrix()[new_pos[0]][new_pos[1]],
+            self.environment.get_matrix()[new_pos[0]][new_pos[1]],
             new_human
         )
 
@@ -230,9 +230,9 @@ class TestSimulation(unittest.TestCase):
         self.simulation.next_predator = 2
 
         # Add individuals to environment
-        self.assertTrue(self.enviroment.add_individual(queen, locked=False))
-        self.assertTrue(self.enviroment.add_individual(predator, locked=False))
-        self.assertTrue(self.enviroment.add_individual(surviving_predator, locked=False))
+        self.assertTrue(self.environment.add_individual(queen, locked=False))
+        self.assertTrue(self.environment.add_individual(predator, locked=False))
+        self.assertTrue(self.environment.add_individual(surviving_predator, locked=False))
 
         # Queen kills predator
         queen._attack()
@@ -241,14 +241,14 @@ class TestSimulation(unittest.TestCase):
         self.assertFalse(predator.is_individual_alive())
 
         # Process death query
-        self.simulation.queue_queries()
+        self.simulation.process_queries()
 
         self.assertNotIn("P00", self.simulation.predators)
         self.assertIn("P01", self.simulation.predators)
-        self.assertEqual(len(self.simulation.predator_gen_buffer), 1)
+        self.assertEqual(len(self.simulation.predator_respawn_buffer), 1)
 
         # Get death predator timer
-        death_predator_timer = self.simulation.predator_gen_buffer[0]
+        death_predator_timer = self.simulation.predator_respawn_buffer[0]
 
         # Prevent new thread from executing
         self.simulation.game_over = True
@@ -259,7 +259,7 @@ class TestSimulation(unittest.TestCase):
 
         # Check before five seconds
         self.assertEqual(len(self.simulation.predators), 1)
-        self.assertEqual(len(self.simulation.predator_gen_buffer), 1)
+        self.assertEqual(len(self.simulation.predator_respawn_buffer), 1)
 
         # Mocking time.monotonic from simulation to wait five seconds and respawn predator
         with patch("simulation.time.monotonic", return_value=death_predator_timer + 5.1):
@@ -267,7 +267,7 @@ class TestSimulation(unittest.TestCase):
 
         # Check after five seconds
         self.assertEqual(len(self.simulation.predators), 2)
-        self.assertEqual(len(self.simulation.predator_gen_buffer), 0)
+        self.assertEqual(len(self.simulation.predator_respawn_buffer), 0)
 
         # Check new predator
         self.assertIn("P02", self.simulation.predators)
@@ -280,7 +280,7 @@ class TestSimulation(unittest.TestCase):
 
         new_pos = new_predator.get_pos()
 
-        self.assertIs(self.enviroment.get_matrix()[new_pos[0]][new_pos[1]], new_predator)
+        self.assertIs(self.environment.get_matrix()[new_pos[0]][new_pos[1]], new_predator)
 
     def test_alien_queen_hatches_egg(self):
 
@@ -293,30 +293,30 @@ class TestSimulation(unittest.TestCase):
         self.simulation.next_alien = 1
 
         # Add individual to environment
-        self.assertTrue(self.enviroment.add_individual(queen, locked=False))
+        self.assertTrue(self.environment.add_individual(queen, locked=False))
 
         # Prevent new thread from executing
         self.simulation.game_over = True
 
         # Mocking time.monotonic from simulation to wait thirty seconds and hatch and egg
-        with patch("individuals.alien.time.monotonic", return_value=queen.egg_timer + 30.1):
+        with patch("individuals.alien.time.monotonic", return_value=queen.last_egg_time + 30.1):
             queen._incubate_eggs()
 
         # Check query
-        query_type, data = self.simulation.queue.get()
+        query_type, data = self.simulation.query_queue.get()
 
         self.assertEqual(query_type, QueryType.HATCH_EGG)
 
         # Process query
         self.simulation.add_query(query_type, data)
-        self.simulation.queue_queries()
+        self.simulation.process_queries()
 
-        self.assertEqual(self.simulation.alien_eggs, 1)
+        self.assertEqual(self.simulation.pending_eggs, 1)
 
         # Hatch egg
         self.simulation._hatch_alien_egg()
 
-        self.assertEqual(self.simulation.alien_eggs, 0)
+        self.assertEqual(self.simulation.pending_eggs, 0)
 
         # Check new alien
         self.assertIn("A01", self.simulation.aliens)
@@ -335,7 +335,7 @@ class TestSimulation(unittest.TestCase):
         self.assertLessEqual(abs(new_pos[1] - 2), 1)
         self.assertNotEqual(new_pos, (2, 2))
 
-        self.assertIs(self.enviroment.get_matrix()[new_pos[0]][new_pos[1]], new_alien)
+        self.assertIs(self.environment.get_matrix()[new_pos[0]][new_pos[1]], new_alien)
 
     def test_locks_are_released_after_attack_and_movement(self):                                                                                
 
@@ -348,11 +348,11 @@ class TestSimulation(unittest.TestCase):
         self.simulation.aliens["AQ00"] = queen
 
         # Add individuals to environment
-        self.assertTrue(self.enviroment.add_individual(predator, locked=False))
-        self.assertTrue(self.enviroment.add_individual(queen, locked=False))
+        self.assertTrue(self.environment.add_individual(predator, locked=False))
+        self.assertTrue(self.environment.add_individual(queen, locked=False))
 
         # Lock target (queen) position manually
-        target_lock = self.enviroment.get_mutex_matrix()[2][3]
+        target_lock = self.environment.get_mutex_matrix()[2][3]
 
         self.assertTrue(target_lock.acquire(blocking=False))
 
@@ -360,8 +360,8 @@ class TestSimulation(unittest.TestCase):
             # Attack should fail because target position is locked
             self.assertFalse(predator._attack())
 
-            self.assertFalse(self.enviroment.is_locked((2, 2)))
-            self.assertTrue(self.enviroment.is_locked((2, 3)))
+            self.assertFalse(self.environment.is_locked((2, 2)))
+            self.assertTrue(self.environment.is_locked((2, 3)))
 
         finally:
             target_lock.release()
@@ -370,7 +370,7 @@ class TestSimulation(unittest.TestCase):
         self.assertTrue(predator._attack())
 
         # Check all locks are released
-        for row in self.enviroment.get_mutex_matrix():
+        for row in self.environment.get_mutex_matrix():
             for lock in row:
                 self.assertFalse(lock.locked())
 
@@ -378,7 +378,7 @@ class TestSimulation(unittest.TestCase):
         predator._move()
 
         # Check all locks are released
-        for row in self.enviroment.get_mutex_matrix():
+        for row in self.environment.get_mutex_matrix():
             for lock in row:
                 self.assertFalse(lock.locked())
 
@@ -402,10 +402,10 @@ class TestSimulation(unittest.TestCase):
         self.simulation.humans["H01"] = human2
 
         # Add individuals to environment
-        self.assertTrue(self.enviroment.add_individual(predator1, locked=False))
-        self.assertTrue(self.enviroment.add_individual(predator2, locked=False))
-        self.assertTrue(self.enviroment.add_individual(human1, locked=False))
-        self.assertTrue(self.enviroment.add_individual(human2, locked=False))
+        self.assertTrue(self.environment.add_individual(predator1, locked=False))
+        self.assertTrue(self.environment.add_individual(predator2, locked=False))
+        self.assertTrue(self.environment.add_individual(human1, locked=False))
+        self.assertTrue(self.environment.add_individual(human2, locked=False))
 
         # Mock to avoid prints during test
         with patch("builtins.print"):

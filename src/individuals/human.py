@@ -11,10 +11,10 @@ class Human (Individual):
         self.sleep_time = simulation.get_human_sleep_time()
         self.individual_type = IndividualType.HUMAN
 
-    def _select_target(self, ady_indivs):
+    def _select_target(self, adjacent_indivs):
         targets = []
 
-        for indiv in ady_indivs:
+        for indiv in adjacent_indivs:
             if indiv.get_individual_type() == IndividualType.ALIEN_QUEEN:
                 return indiv
 
