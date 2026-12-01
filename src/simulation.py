@@ -397,18 +397,18 @@ def update_config():
     config["hatching_egg_time"]= aux_input
 
     print("Inserte tiempo de sleep de Aliens:")
-    aux_input = int(input())
+    aux_input = float(input())
     if aux_input <= 0:
         raise ValueError(f"Tiempo de sleep de Aliens debe ser mayor a 0")
     config["alien_sleep_time"] = aux_input
 
     print("Inserte tiempo de sleep de Predators:")
-    config["predator_sleep_time"] = int(input())
+    config["predator_sleep_time"] = float(input())
     if (config["alien_sleep_time"] >= config["predator_sleep_time"]):
         raise ValueError("Predators no pueden ser más rápidos que los Aliens")
 
     print("Inserte tiempo de sleep de Humanos:")
-    config["human_sleep_time"] = int(input())
+    config["human_sleep_time"] = float(input())
     if (config["predator_sleep_time"] >= config["human_sleep_time"]):
         raise ValueError("Humanos no pueden ser más rápidos que los Predators")
 
