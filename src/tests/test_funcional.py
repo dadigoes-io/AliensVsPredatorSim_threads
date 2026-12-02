@@ -219,7 +219,7 @@ class TestSimulation(unittest.TestCase):
         # Individuals
         queen = AlienQueen("AQ00", (2, 2), self.simulation)
         predator = Predator("P00", (2, 3), self.simulation)
-        surviving_predator = Predator("P01", (0, 0), self.simulation)   # To avoid game over
+        surviving_predator = Predator("P01", (0, 0), self.simulation)   # To assure predator respawns
 
         # Add individuals to simulation
         self.simulation.aliens["AQ00"] = queen
@@ -287,12 +287,12 @@ class TestSimulation(unittest.TestCase):
         # Individual
         queen = AlienQueen("AQ00", (2, 2), self.simulation)
 
-        # Add individual to simulation
+        # Add AlienQueen to simulation
         self.simulation.aliens["AQ00"] = queen
         self.simulation.queen_id = "AQ00"
         self.simulation.next_alien = 1
 
-        # Add individual to environment
+        # Add ALienQueen to environment
         self.assertTrue(self.environment.add_individual(queen, locked=False))
 
         # Prevent new thread from executing
